@@ -1,4 +1,6 @@
+#include "FS.h"
 #include <Arduino.h>
+#include <cstdint>
 
 //////////////////////////////////////////////
 //        RemoteXY include library          //
@@ -43,44 +45,95 @@ struct {
 //           END RemoteXY include          //
 /////////////////////////////////////////////
 
-uint32_t lastPrint = 0;
+
+enum class Direction { Forward, Backward, Stop };
+
+class Motor{
+private:
+  uint8_t in1;
+  uint8_t in2;
+
+public:
+  Motor(uint8_t pin1, uint8_t pin2) : in1(pin1), in2(pin2){}
+
+  void init(){
+    pinMode(in1, OUTPUT);
+    pinMode(in2, OUTPUT);
+  }
+
+  void set(Direction dir, uint8_t speed = 0){
+    switch (dir) {
+      case Direction::Forward:
+        analogWrite(in1, speed);
+        analogWrite(in2, 0);
+        break;
+      case Direction::Backward:
+        analogWrite(in1, 0);
+        analogWrite(in2, speed);
+        break;
+      default:
+        analogWrite(in1, 0);
+        analogWrite(in2, 0);
+        break;
+    }
+  }
+};
 
 class MotorsControl {
 private:
-  static constexpr uint8_t AIN1 = D1;
-  static constexpr uint8_t AIN2 = D5;
-  static constexpr uint8_t BIN1 = D6;
-  static constexpr uint8_t BIN2 = D7;
+  Motor leftFront  {D6, D5};
+  Motor rightFront {D7, D8};
+  Motor leftBack   {D2, D1};
+  Motor rightBack  {D3, D4};
 
-  /// Устанавливает значение пинам мотора
-  void setVals(uint8_t ain1_val, uint8_t ain2_val, uint8_t ain3_val, uint8_t ain4_val){
-    analogWrite(AIN1, ain1_val);
-    analogWrite(AIN2, ain2_val);
-    analogWrite(BIN1, ain3_val);
-    analogWrite(BIN2, ain4_val);
-  }  
+  void all_motors(Direction dir, uint8_t speed = 0){
+    leftFront.set(dir, speed);
+    rightFront.set(dir, speed);
+
+    leftBack.set(dir, speed);
+    rightBack.set(dir, speed);
+  }
 
 public:
   void init(){
-    pinMode(AIN1, OUTPUT);
-    pinMode(AIN2, OUTPUT);
-    pinMode(BIN1, OUTPUT);
-    pinMode(BIN2, OUTPUT);
+    leftFront.init();
+    rightFront.init();
+    leftBack.init();
+    rightBack.init();
+
     analogWriteRange(255); 
     stop();
   }
 
-  void stop()           { setVals(0, 0, 0, 0); }
-  void forward(int s)   { setVals(s, 0, s, 0); }
-  void backward(int s)  { setVals(0, s, 0, s); }
-  void right(int s)     { setVals(0, 0, s, 0); }
-  void left(int s)      { setVals(s, 0, 0, 0); }
+  void stop() { all_motors(Direction::Stop); }
+
+  void forward(uint8_t speed) { all_motors(Direction::Forward, speed); }
+
+  void backward(uint8_t speed) { all_motors(Direction::Backward, speed); }
+
+  void right(uint8_t speed) {
+    leftFront.set(Direction::Forward, speed);
+    rightFront.set(Direction::Stop);
+
+    leftBack.set(Direction::Forward, speed);
+    rightBack.set(Direction::Stop);
+  }
+
+  void left(uint8_t speed) {
+    leftFront.set(Direction::Stop);
+    rightFront.set(Direction::Forward, speed);
+
+    leftBack.set(Direction::Stop);
+    rightBack.set(Direction::Forward, speed);
+  }
 };
 
 MotorsControl Motors;
 
 constexpr uint8_t JOYSTICK_DEADZONE = 40;
-constexpr uint8_t MIN_PWM = 200;
+constexpr uint8_t MIN_PWM = 170;
+
+uint32_t lastPrint = 0;
 
 void setup() 
 {
@@ -89,7 +142,7 @@ void setup()
   // TODO you setup code
   Serial.begin(115200);
   Serial.setTimeout(50);
-
+  
   Motors.init();
 }
 
